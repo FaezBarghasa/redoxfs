@@ -409,7 +409,8 @@ impl<T: Disk> Disk for DiskCache<T> {
                 let buffer_slice = &buffer[buffer_i..buffer_j];
 
                 let mut cache_buf = [0; BLOCK_SIZE as usize];
-                written += copy_memory(buffer_slice, &mut cache_buf);
+                cache_buf[..buffer_slice.len()].copy_from_slice(buffer_slice);
+                written += buffer_slice.len();
                 self.insert(block_i, cache_buf);
             }
         }
