@@ -1,9 +1,12 @@
-use redox_scheme::{scheme::SchemeSync, RequestKind, Response, SignalBehavior, Socket};
+use redox_scheme::{
+    RequestKind, Response, SignalBehavior, Socket,
+    scheme::{SchemeState, SchemeSync},
+};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
-use crate::{Disk, FileSystem, Transaction, IS_UMT};
+use crate::{Disk, FileSystem, IS_UMT};
 
 use self::scheme::FileScheme;
 
@@ -20,13 +23,22 @@ where
     F: FnOnce(&Path) -> T,
 {
     let mountpoint = mountpoint.as_ref();
-    let scheme_name = format!("{}", mountpoint.display());
-    let socket = Socket::create(&scheme_name)?;
+    let socket = Socket::create()?;
 
+    let scheme_name = format!("{}", mountpoint.display());
     let mounted_path = format!("/scheme/{}", mountpoint.display());
+
+    let mut state = SchemeState::new();
+    let mut scheme = FileScheme::new(scheme_name, mounted_path.clone(), filesystem, &socket)?;
+
+    redox_scheme::scheme::register_sync_scheme(
+        &socket,
+        &format!("{}", mountpoint.display()),
+        &mut scheme,
+    )?;
+
     let res = callback(Path::new(&mounted_path));
 
-    let mut scheme = FileScheme::new(scheme_name, mounted_path, filesystem, &socket);
     while IS_UMT.load(Ordering::SeqCst) == 0 {
         let req = match socket.next_request(SignalBehavior::Restart)? {
             None => break,
@@ -42,6 +54,19 @@ where
                         }
                         continue;
                     }
+                    RequestKind::OnClose { id } => {
+                        scheme.on_close(id);
+                        state.on_close(id);
+                        continue;
+                    }
+                    RequestKind::OnDetach { id, pid } => {
+                        let Ok(inode) = scheme.inode(id) else {
+                            log::warn!("RequestKind::OnDetach with invalid `id`");
+                            continue;
+                        };
+                        state.on_detach(id, inode, pid);
+                        continue;
+                    }
                     _ => {
                         // TODO: Redoxfs does not yet support asynchronous file IO. It might still make
                         // sense to implement cancellation for huge buffers, e.g. dd bs=1G
@@ -50,15 +75,15 @@ where
                 }
             }
         };
-        let response = req.handle_sync(&mut scheme);
+        let response = req.handle_sync(&mut scheme, &mut state);
 
         if !socket.write_response(response, SignalBehavior::Restart)? {
             break;
         }
     }
 
-    // Squash allocations and sync on unmount
-    let _ = Transaction::new(&mut scheme.fs).commit(true);
+    // Cleanup on unmount
+    scheme.fs.cleanup()?;
 
     Ok(res)
 }

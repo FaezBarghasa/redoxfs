@@ -1,7 +1,7 @@
-use syscall::error::{Error, Result, EIO};
+use syscall::error::{EIO, Error, Result};
 
-use crate::disk::Disk;
 use crate::BLOCK_SIZE;
+use crate::disk::Disk;
 
 /// A disk implemented in memory.
 pub struct DiskMemory {

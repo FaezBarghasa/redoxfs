@@ -12,5 +12,8 @@ where
     P: AsRef<Path>,
     F: FnOnce(&Path) -> T,
 {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "FUSE mount feature is disabled"))
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "FUSE mount feature is disabled",
+    ))
 }

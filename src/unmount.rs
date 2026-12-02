@@ -33,7 +33,7 @@ fn unmount_linux_path(mount_path: &str) -> io::Result<ExitStatus> {
 
 pub fn unmount_path(mount_path: &str) -> Result<(), io::Error> {
     if cfg!(target_os = "redox") {
-        fs::remove_file(format!(":{}", mount_path))?
+        fs::remove_dir(format!("/scheme/{}", mount_path))?
     } else {
         let status_res = if cfg!(target_os = "linux") {
             unmount_linux_path(mount_path)
@@ -43,10 +43,7 @@ pub fn unmount_path(mount_path: &str) -> Result<(), io::Error> {
 
         let status = status_res?;
         if !status.success() {
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                "redoxfs umount failed",
-            ));
+            return Err(io::Error::other("redoxfs umount failed"));
         }
     }
 

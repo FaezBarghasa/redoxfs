@@ -40,7 +40,12 @@ mod file;
 mod io;
 #[cfg(feature = "std")]
 mod memory;
+<<<<<<< HEAD
 mod mirror;
+=======
+#[cfg(all(feature = "std", target_os = "redox"))]
+pub mod ring;
+>>>>>>> upstream/master
 #[cfg(feature = "std")]
 mod sparse;
 
@@ -88,6 +93,7 @@ pub trait Disk {
     /// It is recommended to use higher-level filesystem wrappers instead.
     unsafe fn read_at(&mut self, block: u64, buffer: &mut [u8]) -> Result<usize>;
 
+<<<<<<< HEAD
     /// Reads a block from the disk with a type hint.
     ///
     /// The default implementation ignores the hint and calls `read_at`.
@@ -116,6 +122,9 @@ pub trait Disk {
     /// # Returns
     ///
     /// Returns the number of bytes written.
+=======
+    /// Write blocks to disk
+>>>>>>> upstream/master
     ///
     /// # Safety
     ///
@@ -124,6 +133,7 @@ pub trait Disk {
     /// It is recommended to use higher-level filesystem wrappers instead.
     unsafe fn write_at(&mut self, block: u64, buffer: &[u8]) -> Result<usize>;
 
+<<<<<<< HEAD
     /// Writes a block to the disk in a mirrored configuration, returning which disk(s) failed,
     /// if any. This is used by `DiskMirror` for fault tolerance tracking.
     ///
@@ -153,6 +163,21 @@ pub trait Disk {
     }
 
     /// Returns the size of the disk in bytes.
+=======
+    /// Write blocks to the disk
+    ///
+    /// # Safety
+    /// Unsafe to discourage use, use filesystem wrappers instead
+    unsafe fn write_at_batched(&mut self, batch: &[(u64, &[u8])]) -> Result<usize> {
+        let mut written = 0;
+        for (block, buf) in batch {
+            written += unsafe { self.write_at(*block, buf)? };
+        }
+        Ok(written)
+    }
+
+    /// Get size of disk in bytes
+>>>>>>> upstream/master
     fn size(&mut self) -> Result<u64>;
 
     /// Returns the media type of the disk.
@@ -189,5 +214,23 @@ pub trait Disk {
     /// The default implementation returns ENOSYS.
     unsafe fn read_mirror_at(&mut self, _mirror_idx: usize, _block: u64, _buffer: &mut [u8]) -> Result<usize> {
         Err(Error::new(syscall::error::ENOSYS))
+    }
+}
+
+impl Disk for Box<dyn Disk> {
+    unsafe fn read_at(&mut self, block: u64, buffer: &mut [u8]) -> Result<usize> {
+        unsafe { (**self).read_at(block, buffer) }
+    }
+
+    unsafe fn write_at(&mut self, block: u64, buffer: &[u8]) -> Result<usize> {
+        unsafe { (**self).write_at(block, buffer) }
+    }
+
+    unsafe fn write_at_batched(&mut self, batch: &[(u64, &[u8])]) -> Result<usize> {
+        unsafe { (**self).write_at_batched(batch) }
+    }
+
+    fn size(&mut self) -> Result<u64> {
+        (**self).size()
     }
 }

@@ -4,10 +4,14 @@ use std::io::{Seek, SeekFrom};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 
-use syscall::error::{Error, Result, EIO};
+use syscall::error::{EIO, Error, Result};
 
+<<<<<<< HEAD
 use crate::disk::{Disk, MediaType}; // Import MediaType
+=======
+>>>>>>> upstream/master
 use crate::BLOCK_SIZE;
+use crate::disk::Disk;
 
 /// A disk implemented by a file.
 pub struct DiskFile {

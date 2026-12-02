@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -8,6 +9,9 @@ use crate::{BlockPtr, BlockTrait, Disk, FileSystem, Node, Transaction, TreePtr, 
 fn syscall_err(err: syscall::Error) -> io::Error {
     io::Error::from_raw_os_error(err.errno)
 }
+=======
+use crate::{BLOCK_SIZE, Disk, FileSystem, Node, Transaction, TreePtr};
+>>>>>>> upstream/master
 
 fn tx_progress<D: Disk, F: FnMut(u64)>(tx: &mut Transaction<D>, progress: &mut F) {
     let size = tx.header().size();

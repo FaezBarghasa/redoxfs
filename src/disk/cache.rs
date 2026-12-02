@@ -2,8 +2,12 @@ use std::collections::{HashMap, VecDeque};
 use std::{cmp, ptr};
 use syscall::error::Result;
 
+<<<<<<< HEAD
 use crate::disk::{BlockTypeHint, Disk};
+=======
+>>>>>>> upstream/master
 use crate::BLOCK_SIZE;
+use crate::disk::Disk;
 
 enum CacheEntry {
     T1([u8; BLOCK_SIZE as usize]), // Recent
@@ -216,6 +220,7 @@ impl<T: Disk> Disk for DiskCache<T> {
                 let start_i = i;
                 let mut end_i = i + 1;
 
+<<<<<<< HEAD
                 // Identify contiguous range of misses
                 // We peek map to avoid mutating LRU multiple times or extracting data we can't use yet?
                 // Actually, we SHOULD update LRU for all blocks we are about to read.
@@ -227,6 +232,10 @@ impl<T: Disk> Disk for DiskCache<T> {
                     // Check if in map. detailed check (Data vs Ghost) is handled by access returning None.
                     // But access(None) returns None for Ghost.
                     // If it returns Some, it's a hit, so we stop coalescing.
+=======
+        if failed {
+            unsafe { self.inner.read_at(block, buffer)? };
+>>>>>>> upstream/master
 
                     // Optimization: We can check self.map.contains_key first to avoid cloning data on Hit?
                     // But we need to know if it's T1/T2 (Data) vs B1/B2 (Ghost).
@@ -347,7 +356,14 @@ impl<T: Disk> Disk for DiskCache<T> {
     }
 
     unsafe fn write_at(&mut self, block: u64, buffer: &[u8]) -> Result<usize> {
+<<<<<<< HEAD
         self.inner.write_at(block, buffer)?;
+=======
+        //TODO: Write only blocks that have changed
+        // println!("Cache write at {}", block);
+
+        unsafe { self.inner.write_at(block, buffer)? };
+>>>>>>> upstream/master
 
         let count = buffer.len().div_ceil(BLOCK_SIZE as usize);
         for i in 0..count {
@@ -388,6 +404,31 @@ impl<T: Disk> Disk for DiskCache<T> {
             }
         }
         Ok(res)
+    }
+
+    unsafe fn write_at_batched(&mut self, batch: &[(u64, &[u8])]) -> Result<usize> {
+        //TODO: Write only blocks that have changed
+        // println!("Cache write at {}", block);
+
+        unsafe {
+            self.inner.write_at_batched(batch)?;
+        }
+
+        let mut written = 0;
+        for (block, buffer) in batch {
+            for i in 0..buffer.len().div_ceil(BLOCK_SIZE as usize) {
+                let block_i = block + i as u64;
+
+                let buffer_i = i * BLOCK_SIZE as usize;
+                let buffer_j = cmp::min(buffer_i + BLOCK_SIZE as usize, buffer.len());
+                let buffer_slice = &buffer[buffer_i..buffer_j];
+
+                let mut cache_buf = [0; BLOCK_SIZE as usize];
+                written += copy_memory(buffer_slice, &mut cache_buf);
+                self.insert(block_i, cache_buf);
+            }
+        }
+        Ok(written)
     }
 
     fn size(&mut self) -> Result<u64> {

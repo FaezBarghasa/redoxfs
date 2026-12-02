@@ -1,19 +1,22 @@
-use alloc::{boxed::Box, vec};
+use alloc::vec;
 use core::ops;
 
 use crate::{BlockLevel, BlockTrait, RECORD_LEVEL};
 
+<<<<<<< HEAD
 /// A raw data record.
 ///
 /// This struct wraps a boxed byte slice, representing a unit of data in the filesystem.
 /// It is boxed to prevent stack overflows when handling large records.
+=======
+>>>>>>> upstream/master
 #[derive(Clone)]
-pub struct RecordRaw(pub(crate) Box<[u8]>);
+pub struct RecordRaw(pub(crate) Vec<u8>);
 
 unsafe impl BlockTrait for RecordRaw {
     fn empty(level: BlockLevel) -> Option<Self> {
         if level.0 <= RECORD_LEVEL {
-            Some(Self(vec![0; level.bytes() as usize].into_boxed_slice()))
+            Some(Self(vec![0; level.bytes() as usize]))
         } else {
             None
         }

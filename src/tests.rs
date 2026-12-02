@@ -1,8 +1,14 @@
-use crate::htree::{HTreeHash, HTreeNode, HTreePtr, HTREE_IDX_ENTRIES};
 use crate::{
+<<<<<<< HEAD
     transaction::{level_data, level_data_mut, AllocCtx, FsCtx},
     BlockAddr, BlockData, BlockLevel, BlockMeta, BlockPtr, DirEntry, DirList, DiskMemory,
     DiskSparse, FileSystem, Node, TreeData, TreePtr, ALLOC_GC_THRESHOLD, BLOCK_SIZE,
+=======
+    ALLOC_GC_THRESHOLD, BLOCK_SIZE, BlockAddr, BlockData, BlockMeta, BlockPtr, DirEntry, DirList,
+    DiskSparse, FileSystem, Node, TreePtr,
+    htree::{HTREE_IDX_ENTRIES, HTreeHash, HTreeNode, HTreePtr},
+    transaction::{FsCtx, level_data, level_data_mut},
+>>>>>>> upstream/master
 };
 use spin::Mutex;
 use std::sync::atomic::AtomicUsize;
@@ -52,7 +58,7 @@ fn many_create_remove_should_not_increase_size() {
                     tx.create_node(
                         tree_ptr,
                         &format!("{}{}", name, i),
-                        Node::MODE_FILE | 0644,
+                        Node::MODE_FILE | 0o644,
                         1,
                         0,
                     )?;
@@ -82,7 +88,7 @@ fn many_create_then_many_remove_should_not_increase_size() {
                     tx.create_node(
                         tree_ptr,
                         &format!("test{}", i),
-                        Node::MODE_FILE | 0644,
+                        Node::MODE_FILE | 0o644,
                         1,
                         0,
                     )
@@ -120,8 +126,7 @@ fn empty_dir() {
 
         // List
         let mut children = Vec::<DirEntry>::new();
-        let _ = fs
-            .tx(|tx| tx.child_nodes(empty_dir.ptr(), &mut children))
+        fs.tx(|tx| tx.child_nodes(empty_dir.ptr(), &mut children))
             .unwrap();
         assert_eq!(children.len(), 0);
 
@@ -138,6 +143,7 @@ fn empty_dir() {
     })
 }
 
+<<<<<<< HEAD
 // appears to be the result of bulk deleting in this test, but I would bet that that any filesystem that has lived for a long time would
 // start to see degraded performance due to this.
 #[test]
@@ -267,6 +273,8 @@ fn many_create_write_list_find_read_delete() {
     }
 }
 
+=======
+>>>>>>> upstream/master
 //
 // MARK: H-Tree tests
 //
@@ -866,6 +874,7 @@ fn split_htree_level0_to_level1() {
         }
 
         // WHEN all entries in the second split are removed
+<<<<<<< HEAD
         {
             let mut fs = fs.lock();
             fs.tx(|tx| {
@@ -885,6 +894,23 @@ fn split_htree_level0_to_level1() {
             })
             .unwrap();
         }
+=======
+        fs.tx(|tx| {
+            for i in 8..17 {
+                let name = format!("child__{i:0243}");
+                let result = tx.remove_node(parent_ptr, name.as_str(), Node::MODE_FILE);
+                result.unwrap_or_else(|e| {
+                    panic!(
+                        "Failed to remove file {name} with hash {:?} error {:?}",
+                        HTreeHash::from_name(&name),
+                        e
+                    )
+                });
+            }
+            Ok(())
+        })
+        .unwrap();
+>>>>>>> upstream/master
 
         // THEN the level1 is collapsed back to an empty state
         {
@@ -1156,7 +1182,7 @@ fn split_htree_with_multiple_levels() {
     });
 }
 
-/// Test a pathalogical case of many HTreeHash collisions. This should never happen in reality,
+/// Test a pathological case of many HTreeHash collisions. This should never happen in reality,
 /// but the system can support it.
 #[test]
 fn split_htree_with_multiple_levels_using_duplicates() {

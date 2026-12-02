@@ -7,14 +7,14 @@ use range_tree::RangeTree;
 
 use syscall::data::{Stat, TimeSpec};
 use syscall::dirent::{DirEntry, DirentBuf, DirentKind};
-use syscall::error::{Error, Result, EBADF, EINVAL, EISDIR, ENOTDIR, EPERM};
+use syscall::error::{EBADF, EINVAL, EISDIR, ENOTDIR, EPERM, Error, Result};
 use syscall::flag::{
-    MapFlags, F_GETFL, F_SETFL, MODE_PERM, O_ACCMODE, O_APPEND, O_RDONLY, O_RDWR, O_WRONLY,
+    F_GETFL, F_SETFL, MODE_PERM, MapFlags, O_ACCMODE, O_APPEND, O_RDONLY, O_RDWR, O_WRONLY,
     PROT_READ, PROT_WRITE,
 };
-use syscall::{EBADFD, PAGE_SIZE};
+use syscall::{EBADFD, ENOENT, PAGE_SIZE};
 
-use crate::{Disk, Node, Transaction, TreePtr, BLOCK_SIZE};
+use crate::{BLOCK_SIZE, Disk, Node, Transaction, TreePtr};
 
 pub type Fmaps = BTreeMap<u32, FileMmapInfo>;
 
@@ -27,9 +27,21 @@ pub trait Resource<D: Disk> {
 
     fn set_path(&mut self, path: &str);
 
-    fn read(&mut self, buf: &mut [u8], offset: u64, tx: &mut Transaction<D>) -> Result<usize>;
+    fn read(
+        &mut self,
+        fmaps: &mut Fmaps,
+        buf: &mut [u8],
+        offset: u64,
+        tx: &mut Transaction<D>,
+    ) -> Result<usize>;
 
-    fn write(&mut self, buf: &[u8], offset: u64, tx: &mut Transaction<D>) -> Result<usize>;
+    fn write(
+        &mut self,
+        fmaps: &mut Fmaps,
+        buf: &[u8],
+        offset: u64,
+        tx: &mut Transaction<D>,
+    ) -> Result<usize>;
 
     fn fsize(&mut self, tx: &mut Transaction<D>) -> Result<u64>;
 
@@ -102,6 +114,11 @@ pub trait Resource<D: Disk> {
     fn fcntl(&mut self, cmd: usize, arg: usize) -> Result<usize>;
 
     fn path(&self) -> &str;
+
+    fn redox_path(&self) -> redox_path::RedoxReference<'_> {
+        // SAFETY: paths already stored is assumed to be valid
+        unsafe { redox_path::RedoxReference::new_unchecked(self.path()) }
+    }
 
     fn stat(&self, stat: &mut Stat, tx: &mut Transaction<D>) -> Result<()> {
         let node = tx.read_tree(self.node_ptr())?;
@@ -193,11 +210,23 @@ impl<D: Disk> Resource<D> for DirResource {
         self.path = path.to_string();
     }
 
-    fn read(&mut self, _buf: &mut [u8], _offset: u64, _tx: &mut Transaction<D>) -> Result<usize> {
+    fn read(
+        &mut self,
+        _fmaps: &mut Fmaps,
+        _buf: &mut [u8],
+        _offset: u64,
+        _tx: &mut Transaction<D>,
+    ) -> Result<usize> {
         Err(Error::new(EISDIR))
     }
 
-    fn write(&mut self, _buf: &[u8], _offset: u64, _tx: &mut Transaction<D>) -> Result<usize> {
+    fn write(
+        &mut self,
+        _fmaps: &mut Fmaps,
+        _buf: &[u8],
+        _offset: u64,
+        _tx: &mut Transaction<D>,
+    ) -> Result<usize> {
         Err(Error::new(EBADF))
     }
 
@@ -241,8 +270,35 @@ impl<D: Disk> Resource<D> for DirResource {
         Err(Error::new(EBADF))
     }
 
-    fn utimens(&mut self, _times: &[TimeSpec], _tx: &mut Transaction<D>) -> Result<()> {
-        Err(Error::new(EBADF))
+    fn utimens(&mut self, times: &[TimeSpec], tx: &mut Transaction<D>) -> Result<()> {
+        let mut node = tx.read_tree(self.node_ptr)?;
+
+        if node.data().uid() == self.uid || self.uid == 0 {
+            if let &[atime, mtime] = times {
+                let mut node_changed = false;
+
+                let old_mtime = node.data().mtime();
+                let new_mtime = (mtime.tv_sec as u64, mtime.tv_nsec as u32);
+                if old_mtime != new_mtime {
+                    node.data_mut().set_mtime(new_mtime.0, new_mtime.1);
+                    node_changed = true;
+                }
+
+                let old_atime = node.data().atime();
+                let new_atime = (atime.tv_sec as u64, atime.tv_nsec as u32);
+                if old_atime != new_atime {
+                    node.data_mut().set_atime(new_atime.0, new_atime.1);
+                    node_changed = true;
+                }
+
+                if node_changed {
+                    tx.sync_tree(node)?;
+                }
+            }
+            Ok(())
+        } else {
+            Err(Error::new(EPERM))
+        }
     }
 
     fn getdents<'buf>(
@@ -255,7 +311,11 @@ impl<D: Disk> Resource<D> for DirResource {
             Some(data) => {
                 let opaque_offset = opaque_offset as usize;
                 for (idx, entry) in data.iter().enumerate().skip(opaque_offset) {
-                    let child = tx.read_tree(entry.node_ptr)?;
+                    let child = match tx.read_tree(entry.node_ptr) {
+                        Ok(r) => r,
+                        Err(Error { errno: ENOENT }) => continue,
+                        Err(err) => return Err(err),
+                    };
                     let result = buf.entry(DirEntry {
                         inode: child.id() as u64,
                         next_opaque_id: idx as u64 + 1,
@@ -289,6 +349,7 @@ pub struct Fmap {
     rc: usize,
     flags: MapFlags,
     last_page_tail: u16,
+    version: u64,
 }
 
 impl Fmap {
@@ -303,19 +364,19 @@ impl Fmap {
         // Memory provided to fmap must be page aligned and sized
         let aligned_size = unaligned_size.next_multiple_of(syscall::PAGE_SIZE);
 
-        let address = base.add(offset as usize);
+        let address = unsafe { base.add(offset as usize) };
         //println!("ADDR {:p} {:p}", base, address);
 
         // Read buffer from disk
         let atime = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
 
-        let buf = slice::from_raw_parts_mut(address, unaligned_size);
+        let buf = unsafe { slice::from_raw_parts_mut(address, unaligned_size) };
 
         let count = match tx.read_node(node_ptr, offset, buf, atime.as_secs(), atime.subsec_nanos())
         {
             Ok(ok) => ok,
             Err(err) => {
-                let _ = libredox::call::munmap(address.cast(), aligned_size);
+                let _ = unsafe { libredox::call::munmap(address.cast(), aligned_size) };
                 return Err(err);
             }
         };
@@ -327,6 +388,7 @@ impl Fmap {
             rc: 1,
             flags,
             last_page_tail: (unaligned_size % PAGE_SIZE) as u16,
+            version: 0,
         })
     }
 
@@ -359,20 +421,44 @@ pub struct FileResource {
     flags: usize,
     uid: u32,
 }
+
 #[derive(Debug)]
 pub struct FileMmapInfo {
     base: *mut u8,
     size: usize,
-    ranges: RangeTree<Fmap>,
+    pub ranges: RangeTree<Fmap>,
     pub open_fds: usize,
+    pub version: u64,
 }
-impl Default for FileMmapInfo {
-    fn default() -> Self {
+
+impl FileMmapInfo {
+    pub fn new() -> Self {
         Self {
             base: core::ptr::null_mut(),
             size: 0,
             ranges: RangeTree::new(),
             open_fds: 0,
+            version: 0,
+        }
+    }
+
+    pub fn in_use(&self) -> bool {
+        self.open_fds > 0 || self.ranges.iter().any(|(_, fmap)| fmap.rc > 0)
+    }
+
+    pub fn stale(&self) -> bool {
+        // TODO: should this be any?
+        // TODO: stale by duration/memory pressure
+        self.ranges
+            .iter()
+            .all(|(_, fmap)| fmap.version != self.version)
+    }
+}
+
+impl Drop for FileMmapInfo {
+    fn drop(&mut self) {
+        if self.in_use() {
+            log::error!("FileMmapInfo dropped while in use");
         }
     }
 }
@@ -412,10 +498,44 @@ impl<D: Disk> Resource<D> for FileResource {
         self.path = path.to_string();
     }
 
-    fn read(&mut self, buf: &mut [u8], offset: u64, tx: &mut Transaction<D>) -> Result<usize> {
+    fn read(
+        &mut self,
+        fmaps: &mut Fmaps,
+        buf: &mut [u8],
+        offset: u64,
+        tx: &mut Transaction<D>,
+    ) -> Result<usize> {
         if self.flags & O_ACCMODE != O_RDWR && self.flags & O_ACCMODE != O_RDONLY {
             return Err(Error::new(EBADF));
         }
+        if let Some(fmap_info) = fmaps.get_mut(&self.node_ptr.id()) {
+            if !fmap_info.base.is_null() {
+                let requested_end = offset + buf.len() as u64;
+                let mut next_offset = offset;
+                let mut cacheable = true;
+
+                for (range, fmap) in fmap_info.ranges.conflicts(offset..requested_end) {
+                    if range.start > next_offset || fmap.version != fmap_info.version {
+                        // there's a hole
+                        cacheable = false;
+                        break;
+                    }
+                    next_offset = next_offset.max(range.end);
+                }
+
+                if cacheable && next_offset >= requested_end {
+                    unsafe {
+                        core::ptr::copy_nonoverlapping(
+                            fmap_info.base.add(offset as usize),
+                            buf.as_mut_ptr(),
+                            buf.len(),
+                        );
+                    }
+                    return Ok(buf.len());
+                }
+            }
+        }
+
         let atime = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         tx.read_node(
             self.node_ptr,
@@ -426,7 +546,13 @@ impl<D: Disk> Resource<D> for FileResource {
         )
     }
 
-    fn write(&mut self, buf: &[u8], offset: u64, tx: &mut Transaction<D>) -> Result<usize> {
+    fn write(
+        &mut self,
+        fmaps: &mut Fmaps,
+        buf: &[u8],
+        offset: u64,
+        tx: &mut Transaction<D>,
+    ) -> Result<usize> {
         if self.flags & O_ACCMODE != O_RDWR && self.flags & O_ACCMODE != O_WRONLY {
             return Err(Error::new(EBADF));
         }
@@ -436,6 +562,9 @@ impl<D: Disk> Resource<D> for FileResource {
         } else {
             offset
         };
+        if let Some(fmap_info) = fmaps.get_mut(&self.node_ptr.id()) {
+            fmap_info.version += 1;
+        }
         let mtime = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         tx.write_node(
             self.node_ptr,
@@ -480,6 +609,11 @@ impl<D: Disk> Resource<D> for FileResource {
             .get_mut(&self.node_ptr.id())
             .ok_or(Error::new(EBADFD))?;
 
+        if !fmap_info.in_use() {
+            // Notify filesystem of open
+            tx.on_open_node(self.node_ptr)?;
+        }
+
         let new_size = (offset as usize + aligned_size).next_multiple_of(PAGE_SIZE);
         if new_size > fmap_info.size {
             fmap_info.base = if fmap_info.base.is_null() {
@@ -517,26 +651,27 @@ impl<D: Disk> Resource<D> for FileResource {
 
         for (range, v_opt) in affected_fmaps {
             //dbg!(&range);
+            let range_size = range.end - range.start;
             if let Some(mut fmap) = v_opt {
                 fmap.rc += 1;
                 fmap.flags |= flags;
+                fmap.version = fmap_info.version;
                 //FIXME: Use result?
-                let _ = fmap_info
-                    .ranges
-                    .insert(range.start, range.end - range.start, fmap);
+                let _ = fmap_info.ranges.insert(range.start, range_size, fmap);
             } else {
                 let map = unsafe {
                     Fmap::new(
                         self.node_ptr,
                         flags,
-                        unaligned_size,
-                        offset,
+                        range_size as usize,
+                        range.start,
                         fmap_info.base,
                         tx,
                     )?
                 };
                 //FIXME: Use result?
-                let _ = fmap_info.ranges.insert(offset, aligned_size as u64, map);
+                //TODO: Save aligned size for unmap
+                let _ = fmap_info.ranges.insert(range.start, range_size, map);
             }
         }
         //dbg!(&self.fmaps);
@@ -574,14 +709,29 @@ impl<D: Disk> Resource<D> for FileResource {
                 )?;
             }
 
-            if fmap.rc > 0 {
-                //FIXME: Use result?
-                let _ = fmap_info
-                    .ranges
-                    .insert(range.start, range.end - range.start, fmap);
-            }
+            //FIXME: Use result?
+            let _ = fmap_info
+                .ranges
+                .insert(range.start, range.end - range.start, fmap);
         }
         //dbg!(&self.fmaps);
+
+        // Allow release of node if not in use anymore
+        if !fmap_info.in_use() {
+            // Notify filesystem of close
+            tx.on_close_node(self.node_ptr)?;
+
+            // if this fmap version is outdated it's no use
+            if fmap_info.stale() {
+                let fmap = fmaps
+                    .remove(&self.node_ptr.id())
+                    .expect("fmap_info must exist");
+
+                if let Err(e) = unsafe { libredox::call::munmap(fmap.base as *mut _, fmap.size) } {
+                    log::error!("Munmap error {e}");
+                }
+            }
+        }
 
         Ok(())
     }
@@ -713,6 +863,7 @@ impl range_tree::Value for Fmap {
                 rc: self.rc,
                 flags: self.flags,
                 last_page_tail: 0,
+                version: self.version,
             }),
             Fmap {
                 rc: self.rc,
@@ -722,11 +873,13 @@ impl range_tree::Value for Fmap {
                 } else {
                     0
                 },
+                version: self.version,
             },
             next_range.map(|_range| Fmap {
                 rc: self.rc,
                 flags: self.flags,
                 last_page_tail: self.last_page_tail,
+                version: self.version,
             }),
         )
     }

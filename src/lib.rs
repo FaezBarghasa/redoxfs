@@ -35,9 +35,13 @@ pub const DIR_ENTRY_MAX_LENGTH: usize = 252;
 
 pub static IS_UMT: AtomicUsize = AtomicUsize::new(0);
 
+<<<<<<< HEAD
 pub const HEADER_RING: u64 = 256;
 
 pub use self::allocator::{AllocEntry, AllocList, Allocator, ALLOC_LIST_ENTRIES};
+=======
+pub use self::allocator::{ALLOC_LIST_ENTRIES, AllocEntry, AllocList, Allocator, ReleaseList};
+>>>>>>> upstream/master
 #[cfg(feature = "std")]
 pub use self::archive::{archive, archive_at};
 pub use self::block::{
@@ -48,7 +52,11 @@ pub use self::clone::clone;
 pub use self::dir::{DirEntry, DirList};
 pub use self::disk::*;
 pub use self::filesystem::FileSystem;
+<<<<<<< HEAD
 pub use self::header::Header;
+=======
+pub use self::header::{HEADER_RING, Header};
+>>>>>>> upstream/master
 pub use self::key::{Key, KeySlot, Salt};
 #[cfg(feature = "std")]
 pub use self::mount::mount;
