@@ -30,8 +30,18 @@ pub struct DiskCache<T> {
 
 impl<T: Disk> DiskCache<T> {
     pub fn new(inner: T) -> Self {
-        // 16 MB cache
-        let c = 16 * 1024 * 1024 / BLOCK_SIZE as usize;
+        let default_bytes = 16 * 1024 * 1024;
+        let bytes = std::env::var("REDOXFS_CACHE_MB")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .map(|mb| mb.saturating_mul(1024 * 1024))
+            .unwrap_or(default_bytes);
+        Self::with_capacity_bytes(inner, bytes)
+    }
+
+    /// Create a DiskCache with a user-configurable RAM capacity in bytes.
+    pub fn with_capacity_bytes(inner: T, bytes: usize) -> Self {
+        let c = cmp::max(1, bytes / BLOCK_SIZE as usize);
         DiskCache {
             inner,
             map: HashMap::new(),
@@ -39,8 +49,43 @@ impl<T: Disk> DiskCache<T> {
             t2: VecDeque::new(),
             b1: VecDeque::new(),
             b2: VecDeque::new(),
-            p: 0, // Starts at 0, will grow
+            p: 0,
             c,
+        }
+    }
+
+    /// Returns the configured RAM cache capacity in bytes.
+    pub fn capacity_bytes(&self) -> usize {
+        self.c * BLOCK_SIZE as usize
+    }
+
+    /// Dynamically resize the RAM cache capacity in bytes, evicting excess entries.
+    pub fn set_capacity_bytes(&mut self, bytes: usize) {
+        self.c = cmp::max(1, bytes / BLOCK_SIZE as usize);
+        self.p = cmp::min(self.p, self.c);
+        while self.t1.len() + self.t2.len() > self.c {
+            if self.t1.len() > self.p {
+                if let Some(old) = self.t1.pop_front() {
+                    self.map.remove(&old);
+                }
+            } else if let Some(old) = self.t2.pop_front() {
+                self.map.remove(&old);
+            } else if let Some(old) = self.t1.pop_front() {
+                self.map.remove(&old);
+            } else {
+                break;
+            }
+        }
+        while self.b1.len() + self.b2.len() > self.c {
+            if self.b1.len() > self.b2.len() {
+                if let Some(rem) = self.b1.pop_front() {
+                    self.map.remove(&rem);
+                }
+            } else if let Some(rem) = self.b2.pop_front() {
+                self.map.remove(&rem);
+            } else {
+                break;
+            }
         }
     }
 
