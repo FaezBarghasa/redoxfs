@@ -140,11 +140,7 @@ where
 {
     let password = None;
     let block = None;
-<<<<<<< HEAD
     let mut fs = FileSystem::open(disk, password, block, squash, false).unwrap();
-=======
-    let mut fs = FileSystem::open(disk, password, block, cleanup).unwrap();
->>>>>>> upstream/master
 
     let mount_path = temp_path.join("mount");
     fs::create_dir_all(&mount_path).unwrap();

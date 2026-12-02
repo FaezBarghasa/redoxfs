@@ -1,30 +1,16 @@
 use aes::Aes128;
-<<<<<<< HEAD
 use alloc::{boxed::Box, collections::VecDeque, sync::Arc, vec};
 use spin::Mutex;
 use syscall::error::{Error, Result, EINVAL, EIO, EKEYREJECTED, ENOENT, ENOKEY};
 use xts_mode::{get_tweak_default, Xts128};
-=======
-use alloc::{
-    collections::{BTreeMap, VecDeque},
-    vec,
-};
-use syscall::error::{EKEYREJECTED, ENOENT, ENOKEY, Error, Result};
-use xts_mode::{Xts128, get_tweak_default};
->>>>>>> upstream/master
 
 use crate::{
-<<<<<<< HEAD
     journal::{
         JournalHeader, JOURNAL_HEADER_MAGIC, JOURNAL_SIZE_BLOCKS, JOURNAL_START_BLOCK,
         METADATA_START_BLOCK,
     },
     Allocator, BlockAddr, BlockLevel, BlockMeta, Disk, Header, Transaction, BLOCK_SIZE,
     HEADER_RING, RECORD_SIZE,
-=======
-    Allocator, BLOCK_SIZE, BlockAddr, BlockLevel, BlockMeta, Disk, HEADER_RING, Header,
-    RECORD_SIZE, Transaction,
->>>>>>> upstream/master
 };
 #[cfg(feature = "std")]
 use crate::{AllocEntry, AllocList, BlockData, BlockTrait, Key, KeySlot, Node, Salt, TreeList};
@@ -35,25 +21,12 @@ fn compress_cache() -> Vec<u8> {
 
 /// A file system.
 pub struct FileSystem<D: Disk> {
-<<<<<<< HEAD
     disk: D,
     block: u64,
     header: Header,
     allocator: Allocator,
     cipher_opt: Option<Xts128<Aes128>>,
     compress_cache: Box<[u8]>,
-=======
-    //TODO: make private
-    pub disk: D,
-    //TODO: make private
-    pub block: u64,
-    //TODO: make private
-    pub header: Header,
-    pub(crate) allocator: Allocator,
-    pub(crate) cipher_opt: Option<Xts128<Aes128>>,
-    pub(crate) compress_cache: Vec<u8>,
-    pub node_usages: BTreeMap<u32, u64>,
->>>>>>> upstream/master
 }
 
 impl<D: Disk> FileSystem<D> {
@@ -106,7 +79,6 @@ impl<D: Disk> FileSystem<D> {
         mut disk: D,
         password_opt: Option<&[u8]>,
         block_opt: Option<u64>,
-<<<<<<< HEAD
         squash: bool,
     ) -> Result<Arc<Mutex<Self>>> {
         // Recovery Logic
@@ -115,10 +87,6 @@ impl<D: Disk> FileSystem<D> {
             log::warn!("Filesystem recovery failed or not needed: {:?}", _e);
         }
 
-=======
-        cleanup: bool,
-    ) -> Result<Self> {
->>>>>>> upstream/master
         for ring_block in block_opt.map_or(0..65536, |x| x..x + 1) {
             let mut header = Header::default();
             unsafe { disk.read_at(ring_block, &mut header)? };
@@ -174,17 +142,11 @@ impl<D: Disk> FileSystem<D> {
 
             unsafe { fs.reset_allocator()? };
 
-<<<<<<< HEAD
             // Squash allocations and sync
             fs.tx(|tx| {
                 tx.sync_allocator(squash)?;
                 Ok(())
             })?;
-=======
-            if cleanup {
-                fs.cleanup()?
-            }
->>>>>>> upstream/master
 
             return Ok(fs_mux.clone());
         }
@@ -388,7 +350,6 @@ impl<D: Disk> FileSystem<D> {
             Ok(())
         })?;
 
-<<<<<<< HEAD
         println!("create_reserved: Starting reset_allocator 2");
         unsafe { fs.reset_allocator()? };
         println!("create_reserved: Finished successfully");
@@ -396,21 +357,6 @@ impl<D: Disk> FileSystem<D> {
         Ok(fs_mux)
     }
 
-=======
-        fs.cleanup()?;
-
-        Ok(fs)
-    }
-
-    /// Release unused nodes and squash allocation log, happens on mount (with cleanup) and unmount
-    pub fn cleanup(&mut self) -> Result<()> {
-        let mut tx = Transaction::new(self);
-        tx.release_unused_nodes()?;
-        tx.commit(true)
-    }
-
-    /// start a filesystem transaction, required for making any changes
->>>>>>> upstream/master
     pub fn tx<F: FnOnce(&mut Transaction<D>) -> Result<T>, T>(&mut self, f: F) -> Result<T> {
         let mut tx = Transaction::new(self);
         match f(&mut tx) {
@@ -459,13 +405,7 @@ impl<D: Disk> FileSystem<D> {
                 let count = entry.count();
                 if count < 0 {
                     for i in 0..-count {
-<<<<<<< HEAD
                         let addr = BlockAddr::new(index + i as u64, BlockMeta::default());
-=======
-                        //TODO: replace assert with error?
-                        let addr =
-                            unsafe { BlockAddr::new(index + i as u64, BlockMeta::default()) };
->>>>>>> upstream/master
                         assert_eq!(self.allocator.allocate_exact(addr), Some(addr));
                     }
                 } else {

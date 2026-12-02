@@ -155,7 +155,6 @@ impl<'sock, D: Disk> FileScheme<'sock, D> {
                 atime.subsec_nanos(),
             )?;
 
-<<<<<<< HEAD
             let target = canonicalize_to_standard(
                 Some(&working_dir),
                 str::from_utf8(&buf[..count]).or(Err(Error::new(EINVAL)))?,
@@ -168,25 +167,6 @@ impl<'sock, D: Disk> FileScheme<'sock, D> {
                 return Err(Error::new(EXDEV));
             }
             let target_reference = reference.to_string();
-=======
-            let path = str::from_utf8(&buf[..count]).or(Err(Error::new(EINVAL)))?;
-            let path = RedoxStr::new(path).ok_or(Error::new(EINVAL))?;
-            let target_reference = match path {
-                RedoxStr::Absolute(redox_path) => {
-                    if redox_path
-                        .get_scheme()
-                        .is_some_and(|s| s.as_ref() != scheme_name.as_ref())
-                    {
-                        // The remaining path will get appended by `path_nodes`
-                        return Ok(ResolveResult::External(redox_path.into_owned()));
-                    }
-                    redox_path.to_reference()
-                }
-                RedoxStr::Relative(redox_reference) => {
-                    working_dir.join_checked(redox_reference).canonical()
-                }
-            };
->>>>>>> upstream/master
 
             nodes.clear();
             match Self::path_nodes(
@@ -379,7 +359,6 @@ impl<'sock, D: Disk> FileScheme<'sock, D> {
                     ))
                 }
             }
-<<<<<<< HEAD
             None => {
                 if flags & O_CREAT == O_CREAT {
                     let mut last_part = String::new();
@@ -446,10 +425,6 @@ impl<'sock, D: Disk> FileScheme<'sock, D> {
                         return Err(Error::new(EPERM));
                     }
                 } else {
-=======
-            ResolveResult::Normal(None) => {
-                if flags & O_CREAT != O_CREAT {
->>>>>>> upstream/master
                     return Err(Error::new(ENOENT));
                 }
                 let mut last_part = String::new();
@@ -980,7 +955,6 @@ impl<'sock, D: Disk> SchemeSync for FileScheme<'sock, D> {
         _fcntl_flags: u32,
         ctx: &CallerCtx,
     ) -> Result<OpenResult> {
-<<<<<<< HEAD
         // If pathname is absolute, then dirfd is ignored.
         if path.starts_with('/') {
             return self.open_internal(TreePtr::root(), path, flags, ctx);
@@ -1077,13 +1051,6 @@ impl<'sock, D: Disk> SchemeSync for FileScheme<'sock, D> {
 
         let Some(node_id) = unlink_result? else {
             return Ok(());
-=======
-        let path = RedoxReference::new(path).ok_or(Error::new(EINVAL))?;
-        let path_to_open = match Handle::get_resource_or(self.handles.get(&dirfd))? {
-            // If pathname is absolute, then dirfd is ignored.
-            Some(res) if path.is_relative() => resolve_path(res, path)?,
-            _ => path.canonical(),
->>>>>>> upstream/master
         };
         self.open_internal(TreePtr::root(), path_to_open.to_relative(), flags, ctx)
     }
@@ -1259,19 +1226,11 @@ impl<'sock, D: Disk> SchemeSync for FileScheme<'sock, D> {
     }
 
     fn fstatvfs(&mut self, id: usize, stat: &mut StatVfs, _ctx: &CallerCtx) -> Result<()> {
-<<<<<<< HEAD
         if let Some(_file) = self.files.get(&id) {
             stat.f_bsize = BLOCK_SIZE as u32;
             stat.f_blocks = self.fs.header().size() / (stat.f_bsize as u64);
             stat.f_bfree = self.fs.allocator().free();
             stat.f_bavail = stat.f_bfree;
-=======
-        let _file = Handle::get_resource(self.handles.get(&id))?;
-        stat.f_bsize = BLOCK_SIZE as u32;
-        stat.f_blocks = self.fs.header.size() / (stat.f_bsize as u64);
-        stat.f_bfree = self.fs.allocator().free();
-        stat.f_bavail = stat.f_bfree;
->>>>>>> upstream/master
 
         Ok(())
     }
@@ -1459,42 +1418,4 @@ impl<'sock, D: Disk> SchemeSync for FileScheme<'sock, D> {
             _ => Err(Error::new(EOPNOTSUPP)),
         }
     }
-<<<<<<< HEAD
 }
-=======
-
-    fn inode(&self, id: usize) -> Result<usize> {
-        let resource = Handle::get_resource(self.handles.get(&id))?;
-        Ok(resource.node_ptr().id() as usize)
-    }
-}
-
-fn get_uid_gid_from_pid(cap_fd: &Fd, target_pid: usize) -> Result<(u32, u32, u32)> {
-    let mut buffer = [0u8; mem::size_of::<libredox::protocol::ProcMeta>()];
-    let _ = libredox::call::get_proc_credentials(cap_fd.raw(), target_pid, &mut buffer).map_err(
-        |e| {
-            eprintln!(
-                "Failed to get process credentials for pid {}: {:?}",
-                target_pid, e
-            );
-            Error::new(EINVAL)
-        },
-    )?;
-    let mut cursor = 0;
-    let pid = read_u32(&buffer, cursor)?;
-    cursor += mem::size_of::<u32>() * 3;
-    let uid = read_u32(&buffer, cursor)?;
-    cursor += mem::size_of::<u32>() * 3;
-    let gid = read_u32(&buffer, cursor)?;
-    Ok((pid, uid, gid))
-}
-
-fn read_u32(buffer: &[u8], offset: usize) -> Result<u32> {
-    let bytes = buffer
-        .get(offset..offset + 4)
-        .and_then(|slice| slice.try_into().ok())
-        .ok_or_else(|| Error::new(EINVAL))?;
-
-    Ok(u32::from_le_bytes(bytes))
-}
->>>>>>> upstream/master

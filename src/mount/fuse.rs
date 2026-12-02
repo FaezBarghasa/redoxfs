@@ -27,11 +27,7 @@ use crate::{BLOCK_SIZE, Disk, Node, TreeData, TreePtr, filesystem};
 
 use self::fuser::{
     FileAttr, FileType, Filesystem, ReplyAttr, ReplyCreate, ReplyData, ReplyDirectory, ReplyEmpty,
-<<<<<<< HEAD
     ReplyEntry, ReplyStatfs, ReplyWrite, ReplyXattr, Request, Session,
-=======
-    ReplyEntry, ReplyOpen, ReplyStatfs, ReplyWrite, Request, Session,
->>>>>>> upstream/master
 };
 use std::time::Duration;
 

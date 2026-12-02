@@ -3,13 +3,10 @@ use core::ops;
 
 use crate::{BlockLevel, BlockTrait, RECORD_LEVEL};
 
-<<<<<<< HEAD
 /// A raw data record.
 ///
 /// This struct wraps a boxed byte slice, representing a unit of data in the filesystem.
 /// It is boxed to prevent stack overflows when handling large records.
-=======
->>>>>>> upstream/master
 #[derive(Clone)]
 pub struct RecordRaw(pub(crate) Vec<u8>);
 

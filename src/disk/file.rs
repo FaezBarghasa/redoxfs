@@ -6,10 +6,7 @@ use std::path::Path;
 
 use syscall::error::{EIO, Error, Result};
 
-<<<<<<< HEAD
 use crate::disk::{Disk, MediaType}; // Import MediaType
-=======
->>>>>>> upstream/master
 use crate::BLOCK_SIZE;
 use crate::disk::Disk;
 

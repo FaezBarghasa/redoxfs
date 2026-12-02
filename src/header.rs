@@ -5,11 +5,7 @@ use endian_num::Le;
 use aes::Aes128;
 use xts_mode::{Xts128, get_tweak_default};
 
-<<<<<<< HEAD
 use crate::{AllocList, BlockPtr, KeySlot, QuotaRoot, Tree, BLOCK_SIZE, SIGNATURE, VERSION};
-=======
-use crate::{AllocList, BLOCK_SIZE, BlockPtr, KeySlot, ReleaseList, SIGNATURE, Tree, VERSION};
->>>>>>> upstream/master
 
 pub const HEADER_RING: u64 = 256;
 
@@ -39,17 +35,9 @@ pub struct Header {
     pub refcount_table_root: BlockPtr<Tree>,
     /// Key slots
     pub key_slots: [KeySlot; 64],
-<<<<<<< HEAD
     /// Padding (Reduced by 32 bytes for refcount_table_root)
     pub padding: [u8; BLOCK_SIZE as usize - 3224],
     /// encrypted hash of header data without hash
-=======
-    /// Nodes pending release, may be null
-    pub release: BlockPtr<ReleaseList>,
-    /// Padding
-    pub padding: [u8; BLOCK_SIZE as usize - 3192],
-    /// encrypted hash of header data without hash, set to hash and padded if disk is not encrypted
->>>>>>> upstream/master
     pub encrypted_hash: [u8; 16],
     /// hash of header data without hash
     pub hash: Le<u64>,
@@ -173,12 +161,7 @@ impl Default for Header {
             quota_table_root: BlockPtr::default(),
             refcount_table_root: BlockPtr::default(),
             key_slots: [KeySlot::default(); 64],
-<<<<<<< HEAD
             padding: [0; BLOCK_SIZE as usize - 3224],
-=======
-            release: BlockPtr::<ReleaseList>::default(),
-            padding: [0; BLOCK_SIZE as usize - 3192],
->>>>>>> upstream/master
             encrypted_hash: [0; 16],
             hash: 0.into(),
         }
@@ -187,41 +170,23 @@ impl Default for Header {
 
 impl fmt::Debug for Header {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-<<<<<<< HEAD
         // Copy values from packed struct fields to avoid unaligned references
         let version = self.version.to_ne();
         let size = self.size.to_ne();
         let generation = self.generation.to_ne();
         let hash = self.hash.to_ne();
 
-=======
-        let signature = self.signature;
-        let version = self.version;
-        let uuid = self.uuid;
-        let size = self.size;
-        let generation = self.generation;
-        let tree = self.tree;
-        let alloc = self.alloc;
-        let release = self.release;
-        let hash = self.hash;
->>>>>>> upstream/master
         f.debug_struct("Header")
             .field("signature", &self.signature)
             .field("version", &version)
             .field("uuid", &self.uuid)
             .field("size", &size)
             .field("generation", &generation)
-<<<<<<< HEAD
             .field("tree", &self.tree)
             .field("alloc", &self.alloc)
             .field("snapshot_tree_root", &self.snapshot_tree_root)
             .field("quota_table_root", &self.quota_table_root)
             .field("refcount_table_root", &self.refcount_table_root)
-=======
-            .field("tree", &tree)
-            .field("alloc", &alloc)
-            .field("release", &release)
->>>>>>> upstream/master
             .field("hash", &hash)
             .finish()
     }
@@ -250,26 +215,3 @@ impl DerefMut for Header {
 fn header_size_test() {
     assert_eq!(mem::size_of::<Header>(), BLOCK_SIZE as usize);
 }
-<<<<<<< HEAD
-=======
-
-#[test]
-fn header_hash_test() {
-    let mut header = Header::default();
-    assert_eq!(header.create_hash(), 0xe81ffcb86026ff96);
-    header.update_hash(None);
-    assert_eq!(header.hash.to_ne(), 0xe81ffcb86026ff96);
-    assert_eq!(
-        header.encrypted_hash,
-        [
-            0x96, 0xff, 0x26, 0x60, 0xb8, 0xfc, 0x1f, 0xe8, 0, 0, 0, 0, 0, 0, 0, 0
-        ]
-    );
-}
-
-#[cfg(feature = "std")]
-#[test]
-fn header_valid_test() {
-    assert_eq!(Header::new(0).valid(), true);
-}
->>>>>>> upstream/master

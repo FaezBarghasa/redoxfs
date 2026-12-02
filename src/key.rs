@@ -1,8 +1,5 @@
 use aes::{
-<<<<<<< HEAD
     cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
-=======
->>>>>>> upstream/master
     Aes128,
     cipher::{BlockDecrypt, BlockEncrypt, KeyInit},
 };
