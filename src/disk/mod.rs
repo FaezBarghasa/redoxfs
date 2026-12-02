@@ -190,6 +190,15 @@ pub trait Disk {
     unsafe fn read_mirror_at(&mut self, _mirror_idx: usize, _block: u64, _buffer: &mut [u8]) -> Result<usize> {
         Err(Error::new(syscall::error::ENOSYS))
     }
+
+    /// Write multiple blocks in a batch.
+    unsafe fn write_at_batched(&mut self, batch: &[(u64, &[u8])]) -> Result<usize> {
+        let mut total = 0;
+        for &(block, buffer) in batch {
+            total += unsafe { self.write_at(block, buffer)? };
+        }
+        Ok(total)
+    }
 }
 
 impl Disk for Box<dyn Disk> {

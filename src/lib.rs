@@ -37,7 +37,7 @@ pub static IS_UMT: AtomicUsize = AtomicUsize::new(0);
 
 pub const HEADER_RING: u64 = 256;
 
-pub use self::allocator::{AllocEntry, AllocList, Allocator, ALLOC_LIST_ENTRIES};
+pub use self::allocator::{AllocEntry, AllocList, Allocator, ReleaseList, ALLOC_LIST_ENTRIES};
 #[cfg(feature = "std")]
 pub use self::archive::{archive, archive_at};
 pub use self::block::{

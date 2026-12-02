@@ -1,7 +1,6 @@
 use aes::{
     cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit},
     Aes128,
-    cipher::{BlockDecrypt, BlockEncrypt, KeyInit},
 };
 use xts_mode::Xts128;
 

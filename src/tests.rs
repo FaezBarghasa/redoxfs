@@ -1,4 +1,5 @@
 use crate::{
+    htree::{HTreeHash, HTreeNode, HTreePtr, HTREE_IDX_ENTRIES},
     transaction::{level_data, level_data_mut, AllocCtx, FsCtx},
     BlockAddr, BlockData, BlockLevel, BlockMeta, BlockPtr, DirEntry, DirList, DiskMemory,
     DiskSparse, FileSystem, Node, TreeData, TreePtr, ALLOC_GC_THRESHOLD, BLOCK_SIZE,

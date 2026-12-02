@@ -8,8 +8,6 @@ use syscall::error::{EIO, Error, Result};
 
 use crate::disk::{Disk, MediaType}; // Import MediaType
 use crate::BLOCK_SIZE;
-use crate::disk::Disk;
-
 /// A disk implemented by a file.
 pub struct DiskFile {
     /// The file.

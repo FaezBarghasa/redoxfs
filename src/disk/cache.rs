@@ -4,8 +4,6 @@ use syscall::error::Result;
 
 use crate::disk::{BlockTypeHint, Disk};
 use crate::BLOCK_SIZE;
-use crate::disk::Disk;
-
 enum CacheEntry {
     T1([u8; BLOCK_SIZE as usize]), // Recent
     T2([u8; BLOCK_SIZE as usize]), // Frequent

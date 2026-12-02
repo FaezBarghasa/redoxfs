@@ -5,7 +5,7 @@ use endian_num::Le;
 use aes::Aes128;
 use xts_mode::{Xts128, get_tweak_default};
 
-use crate::{AllocList, BlockPtr, KeySlot, QuotaRoot, Tree, BLOCK_SIZE, SIGNATURE, VERSION};
+use crate::{AllocList, BlockPtr, KeySlot, QuotaRoot, ReleaseList, Tree, BLOCK_SIZE, SIGNATURE, VERSION};
 
 pub const HEADER_RING: u64 = 256;
 
@@ -33,10 +33,12 @@ pub struct Header {
     pub quota_table_root: BlockPtr<QuotaRoot>,
     /// Block of refcount table root (New Field)
     pub refcount_table_root: BlockPtr<Tree>,
+    /// Nodes pending release, may be null
+    pub release: BlockPtr<ReleaseList>,
     /// Key slots
     pub key_slots: [KeySlot; 64],
-    /// Padding (Reduced by 32 bytes for refcount_table_root)
-    pub padding: [u8; BLOCK_SIZE as usize - 3224],
+    /// Padding (Reduced by 48 bytes for snapshot/quota/refcount and 16 bytes for release)
+    pub padding: [u8; BLOCK_SIZE as usize - 3240],
     /// encrypted hash of header data without hash
     pub encrypted_hash: [u8; 16],
     /// hash of header data without hash
@@ -160,8 +162,9 @@ impl Default for Header {
             snapshot_tree_root: BlockPtr::default(),
             quota_table_root: BlockPtr::default(),
             refcount_table_root: BlockPtr::default(),
+            release: BlockPtr::default(),
             key_slots: [KeySlot::default(); 64],
-            padding: [0; BLOCK_SIZE as usize - 3224],
+            padding: [0; BLOCK_SIZE as usize - 3240],
             encrypted_hash: [0; 16],
             hash: 0.into(),
         }

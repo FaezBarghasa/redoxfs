@@ -1,5 +1,5 @@
 use aes::Aes128;
-use alloc::{boxed::Box, collections::VecDeque, sync::Arc, vec};
+use alloc::{boxed::Box, collections::{BTreeMap, VecDeque}, sync::Arc, vec};
 use spin::Mutex;
 use syscall::error::{Error, Result, EINVAL, EIO, EKEYREJECTED, ENOENT, ENOKEY};
 use xts_mode::{get_tweak_default, Xts128};
@@ -21,12 +21,13 @@ fn compress_cache() -> Vec<u8> {
 
 /// A file system.
 pub struct FileSystem<D: Disk> {
-    disk: D,
-    block: u64,
-    header: Header,
-    allocator: Allocator,
-    cipher_opt: Option<Xts128<Aes128>>,
-    compress_cache: Box<[u8]>,
+    pub(crate) disk: D,
+    pub(crate) block: u64,
+    pub(crate) header: Header,
+    pub(crate) allocator: Allocator,
+    pub(crate) cipher_opt: Option<Xts128<Aes128>>,
+    pub(crate) compress_cache: Vec<u8>,
+    pub(crate) node_usages: BTreeMap<u64, u64>,
 }
 
 impl<D: Disk> FileSystem<D> {
@@ -134,7 +135,7 @@ impl<D: Disk> FileSystem<D> {
                 allocator: Allocator::default(),
                 cipher_opt,
                 compress_cache: compress_cache(),
-                node_usages: BTreeMap::new(),
+            node_usages: BTreeMap::new(),
             };
 
             let fs_mux = Arc::new(Mutex::new(fs));
