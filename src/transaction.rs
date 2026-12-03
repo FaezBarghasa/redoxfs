@@ -991,8 +991,8 @@ impl<'a, D: Disk> Transaction<'a, D> {
             let block_size = BLOCK_SIZE as u64;
             let start_block_idx = current_offset / block_size;
 
-            if start_block_idx >= 56 {
-                println!("write_node: start_block_idx {} >= 56 ERANGE", start_block_idx);
+            if start_block_idx >= 128 {
+                println!("write_node: start_block_idx {} >= 128 ERANGE", start_block_idx);
                 return Err(Error::new(ERANGE));
             }
 
@@ -1006,13 +1006,13 @@ impl<'a, D: Disk> Transaction<'a, D> {
             
             while !remaining_buf.is_empty() {
                 let block_idx = (current_offset / block_size) as usize;
-                if block_idx >= 56 {
+                if block_idx >= 128 {
                     return Err(Error::new(ERANGE));
                 }
 
                 // Check if this block_idx falls inside an existing compressed block
                 let mut covered_compressed = None;
-                for i in 0..56 {
+                for i in 0..128 {
                     let p = level_data_mut_ref.level0[i];
                     if !p.is_null() {
                         if let Some(decomp_level) = p.addr().decomp_level() {
@@ -1481,7 +1481,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
             if let Some(level_data) = node.data().level_data() {
                 // Find if there is any compressed or normal block covering block_index
                 let mut found_ptr = None;
-                for idx in 0..56 {
+                for idx in 0..128 {
                     let p = level_data.level0[idx];
                     if !p.is_null() {
                         let decomp_blocks = p.addr().decomp_level().unwrap_or(BlockLevel(1)).blocks::<u64>();
@@ -1818,7 +1818,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
         if size < old_size {
             let blocks_needed = (size + BLOCK_SIZE - 1) / BLOCK_SIZE;
             if let Some(level_data) = node.data_mut().level_data_mut() {
-                for i in blocks_needed..56 {
+                for i in blocks_needed..128 {
                     let ptr = &mut level_data.level0[i as usize];
                     if !ptr.is_null() {
                         unsafe {

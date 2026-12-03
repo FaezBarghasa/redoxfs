@@ -90,14 +90,14 @@ impl NodeLevel {
         const NUM: u64 = 1 << SHIFT;
         const MASK: u64 = NUM - 1;
 
-        const L0: u64 = 56;
+        const L0: u64 = 128;
         if record_offset < L0 {
             return Some(Self::L0((record_offset & MASK) as usize));
         } else {
             record_offset -= L0;
         }
 
-        const L1: u64 = 36 * NUM;
+        const L1: u64 = 64 * NUM;
         if record_offset < L1 {
             return Some(Self::L1(
                 ((record_offset >> SHIFT) & MASK) as usize,
@@ -107,7 +107,7 @@ impl NodeLevel {
             record_offset -= L1;
         }
 
-        const L2: u64 = 18 * NUM * NUM;
+        const L2: u64 = 32 * NUM * NUM;
         if record_offset < L2 {
             return Some(Self::L2(
                 ((record_offset >> (2 * SHIFT)) & MASK) as usize,
@@ -156,30 +156,21 @@ type BlockListL4 = BlockList<BlockListL3>;
 #[derive(Clone, Copy)]
 #[repr(C, packed)]
 pub struct NodeLevelData {
-    /// The first 56 blocks of this file.
-    pub level0: [BlockPtr<RecordRaw>; 56],
-
-    /// The next 36 * 128 blocks of this file.
-    pub level1: [BlockPtr<BlockListL1>; 36],
-
-    /// The next 18 * 128^2 blocks.
-    pub level2: [BlockPtr<BlockListL2>; 18],
-
-    /// The next 10 * 128^3 blocks.
-    pub level3: [BlockPtr<BlockListL3>; 10],
-
-    /// The next 4 * 128^4 blocks.
-    pub level4: [BlockPtr<BlockListL4>; 4],
+    pub level0: [BlockPtr<RecordRaw>; 128],
+    pub level1: [BlockPtr<BlockListL1>; 64],
+    pub level2: [BlockPtr<BlockListL2>; 32],
+    pub level3: [BlockPtr<BlockListL3>; 16],
+    pub level4: [BlockPtr<BlockListL4>; 8],
 }
 
 impl Default for NodeLevelData {
     fn default() -> Self {
         Self {
-            level0: [BlockPtr::default(); 56],
-            level1: [BlockPtr::default(); 36],
-            level2: [BlockPtr::default(); 18],
-            level3: [BlockPtr::default(); 10],
-            level4: [BlockPtr::default(); 4],
+            level0: [BlockPtr::default(); 128],
+            level1: [BlockPtr::default(); 64],
+            level2: [BlockPtr::default(); 32],
+            level3: [BlockPtr::default(); 16],
+            level4: [BlockPtr::default(); 8],
         }
     }
 }
@@ -229,14 +220,8 @@ pub struct Node {
     /// Flags
     pub flags: Le<u32>,
 
-    /// Padding.
-    /// BLOCK_SIZE = 4096.
-    /// Header = 75 bytes.
-    /// AclPtr = 16 bytes.
-    /// NodeLevelData = 124 * 16 = 1984 bytes.
-    /// Total used = 75 + 16 + 1984 = 2075 bytes.
-    /// Padding = 4096 - 2075 = 2021 bytes.
-    pub padding: [u8; 2021],
+    /// Padding (4096 - 75 header - 16 acl_ptr - 3968 NodeLevelData = 37 bytes).
+    pub padding: [u8; 37],
 
     /// Pointer to the ACL list
     pub acl_ptr: BlockPtr<AclList>,
@@ -274,7 +259,7 @@ impl Default for Node {
             record_level: 0.into(),
             compression_hint: 0,
             flags: 0.into(),
-            padding: [0; 2021],
+            padding: [0; 37],
             acl_ptr: BlockPtr::default(),
             level_data: NodeLevelData::default(),
         }
@@ -607,7 +592,7 @@ fn node_inline_data_test() {
 
     let node_addr = &node as *const Node as usize;
     // Header size + padding + acl_ptr size
-    let meta_size = 75 + 2021 + 16; 
+    let meta_size = 75 + 37 + 16; 
     {
         let inline_data = node.inline_data().unwrap();
         let inline_data_addr = inline_data.as_ptr() as usize;
