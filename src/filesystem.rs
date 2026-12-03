@@ -27,7 +27,7 @@ pub struct FileSystem<D: Disk> {
     pub(crate) allocator: Allocator,
     pub(crate) cipher_opt: Option<Xts128<Aes128>>,
     pub(crate) compress_cache: Vec<u8>,
-    pub(crate) node_usages: BTreeMap<u64, u64>,
+    pub(crate) node_usages: BTreeMap<u32, u64>,
 }
 
 impl<D: Disk> FileSystem<D> {

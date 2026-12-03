@@ -25,26 +25,26 @@ fn clone_ref_tree<D: Disk>(
     }
 
     // Increment for the tree block itself
-    tx.allocator().increment_refcount(ptr.addr());
+    tx.allocator_mut().increment_refcount(ptr.addr());
 
     // Read the block to find children
     let l3 = tx.read_block(ptr)?;
     for ptr in l3.data().ptrs.iter() {
         if !ptr.is_null() {
-            tx.allocator().increment_refcount(ptr.addr());
+            tx.allocator_mut().increment_refcount(ptr.addr());
             let l2 = tx.read_block(*ptr)?;
             for ptr in l2.data().ptrs.iter() {
                 if !ptr.is_null() {
-                    tx.allocator().increment_refcount(ptr.addr());
+                    tx.allocator_mut().increment_refcount(ptr.addr());
                     let l1 = tx.read_block(*ptr)?;
                     for ptr in l1.data().ptrs.iter() {
                         if !ptr.is_null() {
-                            tx.allocator().increment_refcount(ptr.addr());
+                            tx.allocator_mut().increment_refcount(ptr.addr());
                             let l0 = tx.read_block(*ptr)?;
                             for ptr in l0.data().ptrs.iter() {
                                 if !ptr.is_null() {
                                     // This is the data block (Node)
-                                    tx.allocator().increment_refcount(ptr.addr());
+                                    tx.allocator_mut().increment_refcount(ptr.addr());
                                     // We must traverse the node's data blocks too?
                                     // Yes, files share data.
                                     // This requires reading the Node and walking its level data.

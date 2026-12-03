@@ -90,6 +90,30 @@ impl<'a, D: Disk> Transaction<'a, D> {
         }
     }
 
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    pub fn header_mut(&mut self) -> &mut Header {
+        &mut self.header
+    }
+
+    pub fn set_header_changed(&mut self, changed: bool) {
+        self.header_changed = changed;
+    }
+
+    pub fn allocator(&self) -> &Allocator {
+        &self.allocator
+    }
+
+    pub fn allocator_mut(&mut self) -> &mut Allocator {
+        &mut self.allocator
+    }
+
+    pub fn rollback(self) -> Result<()> {
+        Ok(())
+    }
+
     pub fn commit(mut self, squash: bool) -> Result<()> {
         self.sync(squash)?;
         self.fs.header = self.header;
@@ -172,7 +196,7 @@ impl<'a, D: Disk> Transaction<'a, D> {
     /// To keep the allocator log from growing excessively, it will
     /// periodically be fully rebuilt using the state of `self.allocator`.
     /// This rebuild can be forced by setting `force_squash` to `true`.
-    fn sync_allocator(&mut self, force_squash: bool) -> Result<bool> {
+    pub(crate) fn sync_allocator(&mut self, force_squash: bool) -> Result<bool> {
         let mut prev_ptr = BlockPtr::default();
         let should_gc = self.header.generation() % ALLOC_GC_THRESHOLD == 0
             && self.header.generation() >= ALLOC_GC_THRESHOLD

@@ -302,19 +302,19 @@ fn create_minimal_l2_htree(
             let child1_htree_hash = HTreeHash::from_name(child1_name);
 
             let dir_addr =
-                unsafe { tx.allocate(&mut FsCtx, BlockMeta::new(BlockLevel::L0)) }.unwrap();
+                unsafe { tx.allocate(&mut parent, BlockMeta::new(BlockLevel::L0)) }.unwrap();
             let mut dir_list = BlockData::<DirList>::empty(dir_addr).unwrap();
             dir_list.data_mut().append(&child1_dir_entry);
             let dir_ptr = unsafe { tx.write_block(dir_list) }.unwrap();
 
             let l1_addr =
-                unsafe { tx.allocate(&mut FsCtx, BlockMeta::new(BlockLevel::L0)) }.unwrap();
+                unsafe { tx.allocate(&mut parent, BlockMeta::new(BlockLevel::L0)) }.unwrap();
             let mut l1 = BlockData::<HTreeNode<DirList>>::empty(l1_addr).unwrap();
             l1.data_mut().ptrs[0] = HTreePtr::new(child1_htree_hash, dir_ptr);
             let l1_ptr = unsafe { tx.write_block(l1) }.unwrap();
 
             let l2_addr =
-                unsafe { tx.allocate(&mut FsCtx, BlockMeta::new(BlockLevel::L0)) }.unwrap();
+                unsafe { tx.allocate(&mut parent, BlockMeta::new(BlockLevel::L0)) }.unwrap();
             let mut l2 = BlockData::<HTreeNode<HTreeNode<DirList>>>::empty(l2_addr).unwrap();
             l2.data_mut().ptrs[0] = HTreePtr::new(child1_htree_hash, l1_ptr);
             let l2_ptr = unsafe { tx.write_block(l2) }.unwrap();
@@ -682,8 +682,8 @@ fn compression_test() {
         .unwrap()
     };
 
-    // Write compressible data (128KB of zeros)
-    let data = vec![0u8; BLOCK_SIZE as usize * 32]; // 4KB * 32 = 128KB
+    // Write compressible non-zero data (128KB)
+    let data = vec![0x42u8; BLOCK_SIZE as usize * 32]; // 4KB * 32 = 128KB
     {
         let mut fs = fs_mux.lock();
         fs.tx(|tx| {
