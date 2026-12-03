@@ -454,7 +454,9 @@ impl<T: Disk> Disk for DiskCache<T> {
                 let mut cache_buf = [0; BLOCK_SIZE as usize];
                 cache_buf[..buffer_slice.len()].copy_from_slice(buffer_slice);
                 written += buffer_slice.len();
-                self.insert(block_i, cache_buf);
+                if self.access(block_i, Some(&cache_buf)).is_none() {
+                    self.insert(block_i, cache_buf);
+                }
             }
         }
         Ok(written)
